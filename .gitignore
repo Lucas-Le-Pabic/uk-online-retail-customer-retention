@@ -1,0 +1,15 @@
+# Data: not committed (download instructions in README)
+data/raw/
+data/processed/
+
+# Local database
+*.duckdb
+*.duckdb.wal
+
+# Python
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+
+# macOS
+.DS_Store
