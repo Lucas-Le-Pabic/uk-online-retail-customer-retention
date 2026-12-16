@@ -52,7 +52,7 @@ Full definitions: appendix A.
 | 1 | Contact repeat customers when they reach 88 days without a purchase; count them as lapsed after 148 days | 80% of gaps between purchases are ≤ 88 days, 90% are ≤ 148 days (5.2) | CRM | Customers at risk: 409 |
 | 1 | Contact the 174 loyal customers at risk first, ordered by net revenue | 43% of at-risk customers but 75% of the at-risk group's net revenue; median 7 orders (5.4) | CRM | Share of these 174 who buy again before reaching 148 days (no baseline: the data holds no campaign history) |
 | 2 | Review the 66 "cannot lose" customers one by one before any contact | Median 12 orders, no purchase for a median 315 days, 2.8% of total net revenue (5.4) | Account management | Accounts reviewed and reactivated, out of 66 |
-| 2 | Test a follow-up message after the first order, with a control group, before any rollout | 31.3% of new customers placed only one order; returning customers come back after a median 67 days (5.1) | CRM, with Reporting / BI for the test design | Second-order rate: 40.7% |
+| 2 | Test a follow-up message after the first order, with a control group, before any rollout | 31.3% of new customers placed only one order; 30.8% are back within 60 days, after which the pace slows (5.1) | CRM, with Reporting / BI for the test design | Second-order rate: 40.7% |
 
 Thresholds should be recomputed when new data arrives rather than kept fixed.
 
@@ -67,7 +67,13 @@ Thresholds should be recomputed when new data arrives rather than kept fixed.
 - Pooled over all comparable cohorts, 21.0% of new customers buy in the first month after acquisition, 21.1% in the third, and 18.4% in both the sixth and the twelfth.
 - Retention at M+1 ranges from 9% (December 2010 cohort) to 32% (October 2011 cohort).
 - **Likely explanation for the variation:** darker cells line up along diagonals that match September to November of each year. Part of the difference between cohorts reflects the seasonal peak in activity, not only the quality of the cohort.
-- **So what:** the first months matter. 31.3% of new customers placed only one order. Among the 3,313 who came back on a later day, the median wait was 67 days and 59.4% returned within 88 days.
+- **So what:** the first two months after a first order matter most.
+
+![Second purchase](../figures/fig4_second_purchase.png)
+
+- Among the 3,334 new customers observed for at least a year, 16.0% came back within 30 days and 30.8% within 60 days. Between day 60 and day 90, only 9.8 more points came back, then 6.7 between day 90 and day 120.
+- After a year, 69.7% had placed a second order; 30.3% had not.
+- Over all new customers, 31.3% placed only one order. Among the 3,313 who came back on a later day, the median wait was 67 days.
 
 ### 5.2 Repeat purchases follow a short rhythm, with a long tail
 
@@ -177,6 +183,8 @@ flowchart LR
     C --> L
     L --> RB[mart_robustness]
     RFM --> RB
+    C --> SP[mart_second_purchase_curve]
+    G --> SP
 ```
 
 | Table | One row per | Key | Built from |
@@ -195,6 +203,7 @@ flowchart LR
 | mart_rfm_summary | Segment × status | rfm_segment, status | mart_rfm |
 | mart_large_accounts | Customer | customer_id | stg_purchases, mart_customers |
 | mart_robustness | Population × indicator × category | scenario, indicator, category | mart_rfm, mart_customers, mart_invoices |
+| mart_second_purchase_curve | Day since first purchase (0 to 365) | day | mart_customers, mart_purchase_gaps |
 | report_numbers | Figure quoted in the report | metric | several marts |
 
 Tables are joined on `customer_id`, and on `invoice` between purchase lines and invoices.
@@ -234,7 +243,7 @@ python src/make_figures.py     # figures in reports/figures/
 | --- | --- |
 | 1, 3 | `mart_customers`, `mart_invoices`, `mart_robustness`, `mart_customer_status`, `report_numbers` |
 | 4 | Figures from section 5 and `report_numbers` |
-| 5.1 | `mart_cohort_retention`, `mart_robustness` (retention_pooled), `report_numbers` |
+| 5.1 | `mart_cohort_retention`, `mart_robustness` (retention_pooled), `mart_second_purchase_curve`, `report_numbers` |
 | 5.2 | `mart_purchase_gaps`, `mart_churn_thresholds` |
 | 5.3 | `mart_rfm_summary` (summed by status) |
 | 5.4 | `mart_rfm`, `mart_rfm_summary`, `report_numbers` |

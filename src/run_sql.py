@@ -25,6 +25,8 @@ DEFAULT_FILES = [
     "sql/marts/02_customer_status.sql",
     "sql/marts/03_rfm.sql",
     "sql/marts/04_robustness.sql",
+    "sql/marts/05_second_purchase_curve.sql",
+    "sql/report/01_report_numbers.sql",
 ]
 CHECK_FILE = "sql/checks/02_check_marts.sql"
 TABLES = [
@@ -32,7 +34,7 @@ TABLES = [
     "mart_invoices", "mart_customers", "mart_cohort_retention", "mart_purchase_gaps",
     "mart_churn_thresholds", "mart_customer_status",
     "mart_rfm_cutpoints", "mart_rfm", "mart_rfm_summary",
-    "mart_large_accounts", "mart_robustness",
+    "mart_large_accounts", "mart_robustness", "mart_second_purchase_curve", "report_numbers",
 ]
 
 
@@ -62,6 +64,11 @@ def main(files: list[str], with_checks: bool) -> None:
 
     if with_checks and "mart_robustness" in existing:
         run_checks(con, CHECK_FILE)
+
+    if with_checks and "report_numbers" in existing:
+        print("\nReport numbers:")
+        for metric, value in con.execute("SELECT metric, value FROM report_numbers").fetchall():
+            print(f"  {metric:50s} {value:,.4f}")
     con.close()
 
 

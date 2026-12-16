@@ -146,6 +146,37 @@ def segment_bars(seg: pd.DataFrame, path: Path) -> None:
     plt.close(fig)
 
 
+def second_purchase_curve(curve: pd.DataFrame, at_risk: float, path: Path) -> None:
+    """curve: day, share_returned, customers_observed."""
+    c = curve.sort_values("day")
+    n = int(c.customers_observed.iloc[0])
+    share = c.set_index("day").share_returned
+    fig, ax = plt.subplots(figsize=(9, 4.5))
+    ax.plot(c.day, c.share_returned, color=SERIES_1, linewidth=2)
+    ax.axvline(at_risk, color=TEXT, linewidth=1.2, linestyle="--")
+    ax.text(at_risk + 5, 0.05, f"At-risk threshold\n({at_risk:.0f} days)", fontsize=9, color=TEXT)
+    for day in (60, 365):
+        v = share.loc[day]
+        ax.plot([day], [v], marker="o", markersize=8, color=SERIES_1,
+                markeredgecolor="#ffffff", markeredgewidth=2)
+        ax.text(day - 6, v + 0.04, f"Day {day}: {v:.0%}", fontsize=9, color=TEXT, ha="right")
+    ax.set_xlim(0, 370)
+    ax.set_ylim(0, 0.8)
+    ax.set_xticks([0, 30, 60, 90, 120, 180, 240, 300, 365])
+    ax.yaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1.0, decimals=0))
+    ax.grid(axis="y", color=GRID, linewidth=0.8)
+    ax.set_axisbelow(True)
+    ax.set_xlabel("Days since first purchase")
+    ax.set_ylabel("New customers who came back")
+    ax.set_title(f"{share.loc[60]:.0%} of new customers are back within 60 days; the pace then slows",
+                 loc="left", fontsize=11)
+    fig.text(0.01, 0.01, f"{n:,} new customers observed for at least 365 days "
+             "(December 2009 cohort excluded).", fontsize=8, color=TEXT_2)
+    fig.tight_layout(rect=(0, 0.03, 1, 1))
+    fig.savefig(path)
+    plt.close(fig)
+
+
 def main() -> None:
     import duckdb
 
@@ -165,12 +196,14 @@ def main() -> None:
         SELECT rfm_segment, COUNT(*) AS customers, SUM(net_revenue) AS net_revenue
         FROM mart_rfm GROUP BY rfm_segment
     """).fetchdf()
+    curve = con.execute("SELECT * FROM mart_second_purchase_curve").fetchdf()
     con.close()
 
     cohort_heatmap(ret, OUT / "fig1_cohort_retention.png")
     gap_histogram(gaps, thresholds.at_risk_after_days, thresholds.lapsed_after_days,
                   OUT / "fig2_purchase_gaps.png")
     segment_bars(seg, OUT / "fig3_segments.png")
+    second_purchase_curve(curve, thresholds.at_risk_after_days, OUT / "fig4_second_purchase.png")
     print(f"Figures written to {OUT}/")
 
 
