@@ -60,3 +60,29 @@ Status is measured on the last day of the data, 2011-12-09.
 **Why two tests:** the top 1% by revenue are the largest customers over two years, frequent or not; the top 5% by units per invoice buy in bulk at each order, which is the closest proxy for wholesalers. The top 5% by revenue was not used: it removes 51.2% of net revenue.
 
 **Rules set before looking at their effect on the results.**
+
+## 2026-12-16 – BG/NBD model: own implementation, tested on a holdout period
+
+**Decision:** the BG/NBD model (Fader, Hardie and Lee, 2005) is implemented in `src/bgnbd.py` with numpy and scipy, from the closed-form likelihood of the paper, rather than with the `lifetimes` library.
+
+**Why:** `lifetimes` is in maintenance mode and its authors point to PyMC-Marketing; it may not install with recent versions of pandas and numpy. PyMC-Marketing is a much heavier Bayesian stack. The model has four parameters and a closed-form likelihood, so a short implementation is easy to read and to check.
+
+**How it is checked:** the model is fitted on purchases up to 2011-06-09 and asked to predict the next 183 days, then compared with what happened (`model_bgnbd_validation`, figure 5).
+
+**Other choices:**
+
+- Unit: purchase days, consistent with the gaps used for the thresholds.
+- The December 2009 cohort is excluded from the fits (its first observed purchase is not its first purchase) and scored with the parameters of the other customers.
+- Known limit of the model: a customer with a single purchase always gets a probability of being active of 1. The probability is only used for repeat customers.
+
+## 2026-12-16 – Gamma-Gamma value model added; priority lists ranked by expected revenue
+
+**Assumption check:** the Gamma-Gamma model requires the average value per purchase to be independent of the number of purchases. Among 3,313 repeat customers: Pearson correlation 0.01, Spearman 0.15. The assumption is acceptable.
+
+**Decision:** expected revenue over 90 days (expected purchases × expected value per purchase) replaces expected purchases as the ranking criterion within the at-risk and cannot-lose lists (`model_priority_list`). Expected purchases stay in the holdout test, where the BG/NBD model is checked.
+
+**Why:** the CRM question is which customers are worth contacting first. A customer who buys often but small, and one who buys less often but large, do not have the same value; expected revenue combines both. Showing two rankings side by side would leave the choice to the reader.
+
+**How it is checked:** on the 183-day holdout, the predicted value per purchase ranks customers well (Spearman 0.70 against the actual value), and predicted revenue ranks customers as well as predicted purchases do (Spearman 0.57). In level, predicted revenue is 25% below actual revenue, so the model is used to rank customers, not to forecast revenue.
+
+**Fitting:** each model is fitted from several starting points with two methods, keeping the best likelihood. A single Nelder-Mead run stopped in a poor local solution on the full-period Gamma-Gamma fit (log-likelihood −22,771 against −22,206 for the best fit).

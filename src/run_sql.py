@@ -26,6 +26,7 @@ DEFAULT_FILES = [
     "sql/marts/03_rfm.sql",
     "sql/marts/04_robustness.sql",
     "sql/marts/05_second_purchase_curve.sql",
+    "sql/model/01_bgnbd_input.sql",
     "sql/report/01_report_numbers.sql",
 ]
 CHECK_FILE = "sql/checks/02_check_marts.sql"
@@ -34,7 +35,7 @@ TABLES = [
     "mart_invoices", "mart_customers", "mart_cohort_retention", "mart_purchase_gaps",
     "mart_churn_thresholds", "mart_customer_status",
     "mart_rfm_cutpoints", "mart_rfm", "mart_rfm_summary",
-    "mart_large_accounts", "mart_robustness", "mart_second_purchase_curve", "report_numbers",
+    "mart_large_accounts", "mart_robustness", "mart_second_purchase_curve", "model_bgnbd_input", "report_numbers",
 ]
 
 

@@ -1,7 +1,7 @@
 # Which customers should the CRM team contact first?
 
 **Customer retention analysis of a UK online gift-ware retailer, on real public transaction data (December 2009 – December 2011).**
-SQL (DuckDB) · Python (pandas, matplotlib)
+SQL (DuckDB) · Python (pandas, scipy, matplotlib) · BG/NBD and Gamma-Gamma models
 
 Data: [Online Retail II](https://archive.ics.uci.edu/dataset/502/online+retail+ii), UCI Machine Learning Repository (CC BY 4.0). The business request is a portfolio framing: the stakeholder is fictional, the data is real and public. Every figure comes from a query in this repository (see appendix E).
 
@@ -28,8 +28,8 @@ The CRM manager acquires customers every month but does not know how many come b
 **Which customers should a reactivation campaign target first, and when should they be contacted?**
 
 - **When:** once a repeat customer reaches **88 days without a purchase**. 80% of the gaps between two purchases are 88 days or less; only 10% are longer than 148 days, the point where a customer is counted as lapsed.
-- **Who first:** the **174 loyal customers currently at risk**. They placed a median of 7 orders and generated a median of £2,265 in net revenue each.
-- **Separately:** the **66 "cannot lose" customers**, former frequent buyers with no order for a median of 315 days, need an account-by-account review rather than a standard message.
+- **Who first:** the **174 loyal customers currently at risk**. They placed a median of 7 orders and generated a median of £2,265 in net revenue each. A purchase model gives 173 of them at least a 50% chance of still being active.
+- **Separately:** the **66 "cannot lose" customers**, former frequent buyers with no order for a median of 315 days, need an account-by-account review rather than a standard message, starting with the 20 that the model still sees as likely active.
 - These conclusions hold when the largest customers or the bulk buyers are removed from the data.
 
 ---
@@ -51,8 +51,8 @@ Full definitions: appendix A.
 | Priority | Action | Why (data) | Team | Metric to follow (current value) |
 | --- | --- | --- | --- | --- |
 | 1 | Contact repeat customers when they reach 88 days without a purchase; count them as lapsed after 148 days | 80% of gaps between purchases are ≤ 88 days, 90% are ≤ 148 days (5.2) | CRM | Customers at risk: 409 |
-| 1 | Contact the 174 loyal customers at risk first, ordered by net revenue | 43% of at-risk customers but 75% of the at-risk group's net revenue; median 7 orders (5.4) | CRM | Share of these 174 who buy again before reaching 148 days (no baseline: the data holds no campaign history) |
-| 2 | Review the 66 "cannot lose" customers one by one before any contact | Median 12 orders, no purchase for a median 315 days, 2.8% of total net revenue (5.4) | Account management | Accounts reviewed and reactivated, out of 66 |
+| 1 | Contact the 174 loyal customers at risk first, ordered by expected revenue over the next 90 days | 43% of at-risk customers but 75% of the at-risk group's net revenue; median 7 orders (5.4); 173 of 174 likely still active (5.6) | CRM | Share of these 174 who buy again before reaching 148 days (no baseline: the data holds no campaign history) |
+| 2 | Review the 66 "cannot lose" customers one by one before any contact, starting with the 20 most likely still active | Median 12 orders, no purchase for a median 315 days, 2.8% of total net revenue (5.4); median probability of being active 0.16 (5.6) | Account management | Accounts reviewed and reactivated, out of 66 |
 | 2 | Test a follow-up message after the first order, with a control group, before any rollout | 31.3% of new customers placed only one order; 30.8% are back within 60 days, after which the pace slows (5.1) | CRM, with Reporting / BI for the test design | Second-order rate: 40.7% |
 
 Thresholds should be recomputed when new data arrives rather than kept fixed.
@@ -124,6 +124,34 @@ Lapsed customers have accumulated over two years, including customers who stoppe
 
 Top 1% by revenue: 59 customers with net revenue ≥ £26,490. Bulk buyers: top 5% by units per invoice, 294 customers buying ≥ 551 units per invoice on average. Only 27 customers are in both groups.
 
+### 5.6 A purchase model confirms the priorities and sorts the "cannot lose" list
+
+Two standard models for customers without a contract were fitted on new customers: **BG/NBD** (probability that a customer is still active, expected number of purchases) and **Gamma-Gamma** (expected value per purchase). Expected revenue = expected purchases × expected value per purchase.
+
+![Model test](reports/figures/fig5_bgnbd_holdout.png)
+
+**Test before use.** Fitted on purchases up to 2011-06-09, the models were asked to predict the next 183 days:
+
+| | Actual | Predicted | Rank correlation (Spearman) |
+| --- | ---: | ---: | ---: |
+| Purchases | 4,898 | 4,553 | 0.56 |
+| Value per purchase (mean) | £426 | £401 | 0.70 |
+| Revenue | £2.44M | £1.82M | 0.57 |
+
+The models rank customers well but predict a revenue level 25% too low. A likely reason is that the test period includes the September–November peak, while the models assume a steady buying rhythm. **They are used to rank customers, not to forecast revenue.**
+
+| Group | Customers | Median probability of being active | Likely active (≥ 0.5) | Median expected revenue, next 90 days |
+| --- | ---: | ---: | ---: | ---: |
+| Loyal, at risk | 174 | 0.93 | 173 | £268 |
+| Need attention, at risk | 97 | 0.93 | 97 | £159 |
+| About to sleep, at risk | 138 | 1.00* | 138* | £119 |
+| Cannot lose (lapsed) | 66 | 0.16 | 20 | £59 |
+
+\* 81 of these 138 customers bought on a single day. The BG/NBD model always gives such customers a probability of 1, so the figures for this group say little.
+
+- **So what for the loyal list:** the model sees almost all of these customers as still active, so contacting them now is consistent. Ranking by expected revenue changes little: 44 of the top 50 are also in the top 50 by past revenue. Past revenue was already a good guide; the model refines the order.
+- **So what for the "cannot lose" list:** this is where the model adds most. It separates 20 customers who are likely still active from 46 who have probably left.
+
 ---
 
 ## 6. How the analysis was made reliable
@@ -133,6 +161,7 @@ Top 1% by revenue: 59 customers with net revenue ≥ £26,490. Bulk buyers: top 
 - **RFM scores that treat equal customers equally.** 27.6% of customers have exactly one order; `NTILE(5)` would split them between two scores at random. Scores are cut at percentiles instead, so equal values always get equal scores.
 - **A biased cohort excluded, with the reason documented.** The data starts on 1 December 2009, so many "new" customers of that month were already buying before (37.6% retention at 12 months, against 13–25% for later cohorts).
 - **Two robustness tests** (section 5.5): without the top 1% of customers by revenue, and without the top 5% by units per invoice.
+- **Models tested before use.** The BG/NBD and Gamma-Gamma models are fitted on the first period and checked against the last 183 days before their scores are used (section 5.6). Each fit is run from several starting points, after a single run was found to stop on a poor solution.
 - **Automated checks.** Reconciliation of revenue across tables, one status and one segment per customer, cohort sizes, ties in scores: 10 checks run with the pipeline.
 
 Every choice and its reason is logged in [`docs/decisions.md`](docs/decisions.md); every cleaning step and its row count in [`docs/cleaning_log.md`](docs/cleaning_log.md).
@@ -172,6 +201,8 @@ Every choice and its reason is logged in [`docs/decisions.md`](docs/decisions.md
 | Second-order rate | New customers with a second purchase day within 88 days of the first, among the 4,319 whose first purchase is at least 88 days before the end of the data |
 | R, F, M scores | 1 to 5, cut at the 20th/40th/60th/80th percentiles of recency, number of invoices and net revenue; equal values get equal scores |
 | Segment | Named cell of the R × F grid, e.g. loyal = R 3–4 and F 4–5 (10 segments) |
+| Probability of being active | BG/NBD estimate that a customer has not stopped buying, given how often and how recently they bought |
+| Expected revenue (90 days) | Expected purchases in the next 90 days × expected value per purchase (Gamma-Gamma) |
 | Net revenue | Purchases minus cancellations, in GBP |
 
 ### B. Data model
@@ -199,6 +230,10 @@ flowchart LR
     RFM --> RB
     C --> SP[mart_second_purchase_curve]
     G --> SP
+    I --> MI[model_bgnbd_input]
+    MI --> MS[model_bgnbd_scores]
+    MS --> PL[model_priority_list]
+    RFM --> PL
 ```
 
 | Table | One row per | Key | Built from |
@@ -218,6 +253,9 @@ flowchart LR
 | mart_large_accounts | Customer | customer_id | stg_purchases, mart_customers |
 | mart_robustness | Population × indicator × category | scenario, indicator, category | mart_rfm, mart_customers, mart_invoices |
 | mart_second_purchase_curve | Day since first purchase (0 to 365) | day | mart_customers, mart_purchase_gaps |
+| model_bgnbd_input | Customer × period (calibration, full) | customer_id, period | mart_invoices, mart_customers |
+| model_bgnbd_scores | Customer | customer_id | model_bgnbd_input (via `src/bgnbd.py`) |
+| model_priority_list | Customer at risk or "cannot lose" | customer_id | mart_rfm, model_bgnbd_scores |
 | report_numbers | Figure quoted in the report | metric | several marts |
 
 Tables are joined on `customer_id`, and on `invoice` between purchase lines and invoices.
@@ -243,6 +281,7 @@ Details: `docs/data_profile.md`, `docs/cleaning_log.md`. All analysis choices an
 - **Left-censoring:** the data starts on 2009-12-01, so many "new" customers of December 2009 were already buying before. This cohort (951 customers, 37.6% retention at M+12) is excluded from cohort comparisons.
 - **Right-censoring:** recent cohorts have little follow-up, and long gaps are less likely to be observed in a two-year window. The 88- and 148-day thresholds are probably underestimated.
 - **No marketing data:** no channel, campaign or cost. The analysis describes who leaves and when, not why, and does not estimate any return on a campaign.
+- **Model limits:** the purchase models assume a steady buying rhythm and underestimate revenue in the test period by 25%. They give any customer with a single purchase a probability of 1 of being active.
 - **One retailer, 2009–2011:** thresholds and shares are specific to this business and period.
 
 ### E. Repository, reproduction and sources
@@ -254,10 +293,12 @@ Details: `docs/data_profile.md`, `docs/cleaning_log.md`. All analysis choices an
 │   ├── staging/                # load and cleaning
 │   ├── marts/                  # analysis tables
 │   ├── checks/                 # data-quality checks
+│   ├── model/                  # model input and priority lists
 │   └── report/                 # figures quoted in this report
 ├── src/
 │   ├── load_data.py            # Excel -> Parquet (or CSV)
 │   ├── run_sql.py              # runs the SQL pipeline and the checks
+│   ├── bgnbd.py                # BG/NBD and Gamma-Gamma models
 │   └── make_figures.py         # builds the charts
 ├── data/
 │   ├── reference/              # reviewed list of non-product codes
@@ -276,6 +317,7 @@ To reproduce:
 python src/load_data.py        # add --csv if pyarrow is not available
 python src/run_sql.py          # cleaning, analysis tables, checks, report numbers
 python src/make_figures.py     # charts in reports/figures/
+python src/bgnbd.py            # models, holdout test, priority lists (about 1 minute)
 ```
 
 Where each figure comes from:
@@ -289,6 +331,7 @@ Where each figure comes from:
 | 5.3 | `mart_rfm_summary` (summed by status) |
 | 5.4 | `mart_rfm`, `mart_rfm_summary`, `report_numbers` |
 | 5.5 | `mart_robustness`, `mart_large_accounts` |
+| 5.6 | `model_bgnbd_params`, `model_bgnbd_validation`, `model_bgnbd_summary`, `model_bgnbd_segments` |
 
 Data source: Chen, D. (2012). *Online Retail II* [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C5CG6D. Licence CC BY 4.0.
 
